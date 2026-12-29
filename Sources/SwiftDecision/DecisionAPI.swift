@@ -1,5 +1,6 @@
 import Foundation
 import SpecificationCore
+import SpecificationTrace
 
 /// The family of structured decision requested from a backend.
 public enum DecisionKind: String, Sendable, Hashable {
@@ -285,10 +286,31 @@ public enum DecisionOutcome<Value: Sendable>: Sendable {
     case fallback(Value, reason: String)
 }
 
+/// A reference to a completed resolution, including abstention.
+public enum DecisionResolutionStage: Sendable {
+    /// Site of the governing acceptance evaluation within a decision invocation.
+    public static let acceptancePolicySite: UInt64 = 1
+}
+
+/// Content-free categories at the resolution checkpoint.
+public enum DecisionResolution: UInt64, Sendable {
+    case accepted = 1
+    case fallback = 2
+    case abstained = 3
+}
+
 /// A typed result together with its confidence, probability distribution, and execution traces.
 public struct DecisionResult<Value: Sendable>: Sendable {
     /// Accepted, abstained, or fallback result.
     public let outcome: DecisionOutcome<Value>
+
+    /// Completion returned alongside the acceptance policy result used to resolve this decision.
+    /// A later resolution write can fail even when this evaluation was recorded.
+    public let governingRule: TraceWrite<TraceReference<SpecificationRuleStage>>
+
+    /// The resolution recorded in the supplied invocation, or the reason it was unavailable.
+    /// An abstention has a terminal checkpoint and carries no selected value.
+    public let origin: TraceWrite<TraceReference<DecisionResolutionStage>>
 
     /// Probability assigned to the selected option.
     public let confidence: Double
@@ -547,8 +569,7 @@ public struct DecisionEngine: Sendable {
             let value = try await evaluate(
                 prompt,
                 fallbackIndex: fallback.map { $0 ? 1 : 0 },
-                specificationRecorder: traceSession?.specificationRecorder,
-                traceCollector: traceSession?.traceCollector,
+                traceSession: traceSession,
                 budget: budget
             )
             return map(value) { $0 == 1 }
@@ -564,7 +585,39 @@ public struct DecisionEngine: Sendable {
         fallback: Label? = nil,
         budget: DecisionBudget? = nil
     ) async throws -> DecisionResult<Label> {
-        try await withObservability(for: .choice) { traceSession in
+        try await select(
+            id: id, instructions: instructions, context: context, options: options,
+            fallback: fallback, budget: budget, invocation: nil
+        )
+    }
+
+    /// Associates this choice with one caller-owned invocation. Use a fresh invocation per call.
+    /// Recording loss preserves the decision and is reported in the result's origin.
+    public func choice<Label: Sendable & Hashable>(
+        id: String = UUID().uuidString,
+        instructions: String,
+        context: String,
+        options: [ChoiceOption<Label>],
+        fallback: Label? = nil,
+        budget: DecisionBudget? = nil,
+        tracing invocation: TraceInvocation
+    ) async throws -> DecisionResult<Label> {
+        try await select(
+            id: id, instructions: instructions, context: context, options: options,
+            fallback: fallback, budget: budget, invocation: invocation
+        )
+    }
+
+    private func select<Label: Sendable & Hashable>(
+        id: String,
+        instructions: String,
+        context: String,
+        options: [ChoiceOption<Label>],
+        fallback: Label?,
+        budget: DecisionBudget?,
+        invocation: TraceInvocation?
+    ) async throws -> DecisionResult<Label> {
+        try await withObservability(for: .choice, invocation: invocation) { traceSession in
             guard Set(options.map(\.label)).count == options.count else {
                 throw DecisionError.invalidRequest("choice labels must be unique")
             }
@@ -589,8 +642,7 @@ public struct DecisionEngine: Sendable {
             let selected = try await evaluate(
                 prompt,
                 fallbackIndex: fallbackIndex,
-                specificationRecorder: traceSession?.specificationRecorder,
-                traceCollector: traceSession?.traceCollector,
+                traceSession: traceSession,
                 budget: budget
             )
             return map(selected) { options[$0].label }
@@ -625,8 +677,7 @@ public struct DecisionEngine: Sendable {
             let evaluated = try await evaluate(
                 prompt,
                 fallbackIndex: fallback.map(\.level),
-                specificationRecorder: traceSession?.specificationRecorder,
-                traceCollector: traceSession?.traceCollector,
+                traceSession: traceSession,
                 budget: budget
             )
             let mappedOutcome = mapOutcome(evaluated.outcome) { index in
@@ -644,6 +695,8 @@ public struct DecisionEngine: Sendable {
             }
             return DecisionResult(
                 outcome: outcome,
+                governingRule: evaluated.governingRule,
+                origin: evaluated.origin,
                 confidence: evaluated.confidence,
                 probabilities: evaluated.probabilities,
                 trace: evaluated.trace,
@@ -654,10 +707,11 @@ public struct DecisionEngine: Sendable {
 
     private func withObservability<Value: Sendable>(
         for kind: DecisionKind,
+        invocation: TraceInvocation? = nil,
         operation: (DecisionTraceSession?) async throws -> DecisionResult<Value>
     ) async throws -> DecisionResult<Value> {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let traceSession = configuration.traceMode == .enabled ? DecisionTraceSession() : nil
+        let traceSession = configuration.traceMode == .enabled ? DecisionTraceSession(invocation) : nil
         do {
             let result: DecisionResult<Value>
             if let traceSession {
@@ -704,10 +758,10 @@ public struct DecisionEngine: Sendable {
     private func evaluate(
         _ prompt: DecisionPrompt,
         fallbackIndex: Int?,
-        specificationRecorder: SpecificationTraceRecorder?,
-        traceCollector: DecisionTraceCollector?,
+        traceSession: DecisionTraceSession?,
         budget: DecisionBudget?
     ) async throws -> DecisionResult<Int> {
+        let specificationRecorder = traceSession?.specificationRecorder
         try Task.checkCancellation()
         guard configuration.policies.isValid else {
             throw DecisionError.invalidRequest("policy thresholds must be between 0 and 1")
@@ -737,7 +791,7 @@ public struct DecisionEngine: Sendable {
             throw DecisionError.invalidRequest("id, instructions, context, and at least two unique options are required")
         }
 
-        traceCollector?.record(.requestValidated)
+        traceSession?.record(.requestValidated)
         let policyRouter = AsyncFirstMatchSpec<DecisionKind, DecisionPolicy>.builder()
             .addPredicate({ $0 == .noul }, result: configuration.policies.noul)
             .addPredicate({ $0 == .choice }, result: configuration.policies.choice)
@@ -757,7 +811,7 @@ public struct DecisionEngine: Sendable {
         guard let policy = selectedPolicy else {
             throw DecisionError.noPolicySelected
         }
-        traceCollector?.record(.policySelected, detail: prompt.kind.rawValue)
+        traceSession?.record(.policySelected, detail: prompt.kind.rawValue)
 
         let backendDecision = AnyAsyncDecisionSpec<DecisionPrompt, DecisionPrediction> { [backend, clock, timeout = configuration.timeout] request in
             try Task.checkCancellation()
@@ -779,7 +833,7 @@ public struct DecisionEngine: Sendable {
             }
             return try await backend.predict(for: request)
         }.tracedAsync("backend prediction")
-        traceCollector?.record(.inferenceStarted, detail: "\(prompt.options.count) options")
+        traceSession?.record(.inferenceStarted, detail: "\(prompt.options.count) options")
         let predictionResult: DecisionPrediction?
         if let specificationRecorder {
             predictionResult = try await SpecificationTraceRuntime.decideAsync(
@@ -793,7 +847,7 @@ public struct DecisionEngine: Sendable {
         guard let prediction = predictionResult else {
             throw DecisionError.invalidPrediction("backend returned no result")
         }
-        traceCollector?.record(.inferenceCompleted, detail: prediction.modelIdentifier)
+        traceSession?.record(.inferenceCompleted, detail: prediction.modelIdentifier)
 
         let predictionIsValid = AnyAsyncSpecification<DecisionPrediction> { output in
             output.probabilities.count == prompt.options.count
@@ -813,7 +867,7 @@ public struct DecisionEngine: Sendable {
         guard isPredictionValid else {
             throw DecisionError.invalidPrediction("expected \(prompt.options.count) finite, nonnegative probabilities summing to 1")
         }
-        traceCollector?.record(.outputValidated)
+        traceSession?.record(.outputValidated)
 
         let selectedIndex = prediction.probabilities.indices.max {
             prediction.probabilities[$0] < prediction.probabilities[$1]
@@ -831,14 +885,17 @@ public struct DecisionEngine: Sendable {
             .andAsync(meetsMinimumConfidence)
             .tracedAsync("acceptance policy")
         let isAccepted: Bool
+        let policyReference: TraceWrite<TraceReference<SpecificationRuleStage>>
         if let specificationRecorder {
-            isAccepted = try await SpecificationTraceRuntime.evaluateAsync(
+            (isAccepted, policyReference) = try await SpecificationTraceRuntime.evaluateAsyncWithReference(
                 acceptancePolicy,
                 acceptanceMetrics,
-                recordingTo: specificationRecorder
+                recordingTo: specificationRecorder,
+                site: DecisionResolutionStage.acceptancePolicySite
             )
         } else {
             isAccepted = try await acceptancePolicy.isSatisfiedBy(acceptanceMetrics)
+            policyReference = .lost(.disabled)
         }
         let reason = "confidence \(confidence) did not satisfy the selected policy"
         let outcome: DecisionOutcome<Int>
@@ -852,12 +909,14 @@ public struct DecisionEngine: Sendable {
         } else {
             outcome = .abstained(reason: reason)
         }
-        traceCollector?.record(.resolved, detail: outcomeName(outcome))
+        let origin = traceSession?.resolve(outcome, after: policyReference) ?? .lost(.disabled)
         return DecisionResult(
             outcome: outcome,
+            governingRule: policyReference,
+            origin: origin,
             confidence: confidence,
             probabilities: prediction.probabilities,
-            trace: traceCollector?.events ?? [],
+            trace: traceSession?.points.events ?? [],
             specificationTrace: specificationRecorder?.events ?? []
         )
     }
@@ -868,6 +927,8 @@ public struct DecisionEngine: Sendable {
     ) -> DecisionResult<Value> {
         DecisionResult(
             outcome: mapOutcome(result.outcome, transform: transform),
+            governingRule: result.governingRule,
+            origin: result.origin,
             confidence: result.confidence,
             probabilities: result.probabilities,
             trace: result.trace,
@@ -886,14 +947,6 @@ public struct DecisionEngine: Sendable {
         }
     }
 
-    private func outcomeName(_ outcome: DecisionOutcome<Int>) -> String {
-        switch outcome {
-        case .accepted: "accepted"
-        case .abstained: "abstained"
-        case .fallback: "fallback"
-        }
-    }
-
     private func normalizedConfidence(_ probabilities: [Double]) -> Double {
         guard probabilities.count > 1 else { return 1 }
         let entropy = -probabilities.reduce(0.0) { partial, probability in
@@ -903,36 +956,51 @@ public struct DecisionEngine: Sendable {
     }
 }
 
-private final class DecisionTraceSession {
-    let timeline: SpecificationTraceTimeline
+private struct DecisionTraceSession {
+    let invocation: TraceInvocation?
     let specificationRecorder: SpecificationTraceRecorder
-    let traceCollector: DecisionTraceCollector
+    let points: TracePoints<DecisionTraceEvent>
 
-    init() {
-        let timeline = SpecificationTraceTimeline()
-        self.timeline = timeline
-        specificationRecorder = SpecificationTraceRecorder(timeline: timeline)
-        traceCollector = DecisionTraceCollector(timeline: timeline)
-    }
-
-    func snapshot() -> DecisionTraceSnapshot {
-        makeDecisionTraceSnapshot(
-            lifecycleEvents: traceCollector.events,
-            specificationEvents: specificationRecorder.events
-        )
-    }
-}
-
-private final class DecisionTraceCollector {
-    private let timeline: SpecificationTraceTimeline
-    private(set) var events: [DecisionTraceEvent] = []
-
-    init(timeline: SpecificationTraceTimeline) {
-        self.timeline = timeline
+    init(_ invocation: TraceInvocation?) {
+        self.invocation = invocation
+        let timeline = invocation?.timeline ?? SpecificationTraceTimeline()
+        if let invocation {
+            specificationRecorder = SpecificationTraceRecorder(invocation: invocation)
+        } else {
+            specificationRecorder = SpecificationTraceRecorder(timeline: timeline)
+        }
+        points = TracePoints(timeline: timeline)
     }
 
     func record(_ stage: DecisionTraceEvent.Stage, detail: String? = nil) {
-        events.append(DecisionTraceEvent(stage, detail: detail, position: timeline.mark()))
+        points.record { DecisionTraceEvent(stage, detail: detail, position: $0) }
+    }
+
+    func resolve(
+        _ outcome: DecisionOutcome<Int>,
+        after policy: TraceWrite<TraceReference<SpecificationRuleStage>>
+    ) -> TraceWrite<TraceReference<DecisionResolutionStage>> {
+        let resolution: DecisionResolution = switch outcome {
+        case .accepted: .accepted
+        case .fallback: .fallback
+        case .abstained: .abstained
+        }
+        let checkpoint = points.record {
+            DecisionTraceEvent(.resolved, detail: String(describing: resolution), position: $0)
+        }
+        guard let invocation else { return .lost(.disabled) }
+        return policy.flatMap { reference in
+            invocation.point(
+                DecisionResolutionStage.self,
+                category: resolution.rawValue,
+                after: reference.identity,
+                at: checkpoint.position
+            )
+        }
+    }
+
+    func snapshot() -> DecisionTraceSnapshot {
+        makeDecisionTraceSnapshot(lifecycleEvents: points.events, specificationEvents: specificationRecorder.events)
     }
 }
 
@@ -940,13 +1008,10 @@ private func makeDecisionTraceSnapshot(
     lifecycleEvents: [DecisionTraceEvent],
     specificationEvents: [SpecificationTraceEvent]
 ) -> DecisionTraceSnapshot {
-    let lifecycleRecords = lifecycleEvents.map(DecisionTraceRecord.lifecycle)
-    let specificationRecords = specificationEvents.compactMap { event -> DecisionTraceRecord? in
-        guard event.startPosition != nil else { return nil }
-        return .specification(event)
-    }
-    let records = (lifecycleRecords + specificationRecords).sorted {
-        ($0.position?.sequence ?? .max) < ($1.position?.sequence ?? .max)
-    }
+    let records = TraceOrder.merge(
+        lifecycleEvents.map(DecisionTraceRecord.lifecycle),
+        specificationEvents.map(DecisionTraceRecord.specification),
+        by: \.position
+    )
     return DecisionTraceSnapshot(records: records)
 }

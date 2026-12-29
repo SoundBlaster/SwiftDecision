@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-29
+
+### Added
+
+- Pass a SpecificationTrace invocation to [`choice(..., tracing:)`](Documentation/DecisionTracing.md#carry-a-choice-across-suspension) to carry both the resolution (`origin`) and policy completion (`governingRule`) with the typed result. Each acceptance, fallback or abstention links to the completed acceptance policy evaluation that governed it.
+
+### Changed
+
+- Require [SpecificationCore 2.3.0](https://github.com/SoundBlaster/SpecificationCore/releases/tag/2.3.0) or later in the 2.x series with the `Tracing` trait. SwiftDecision and Core share [SpecificationTrace 0.1.0](https://github.com/SoundBlaster/SpecificationTrace/releases/tag/0.1.0).
+
 ## 0.9.0 - 2026-10-27
 
 ### Added

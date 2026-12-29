@@ -1,5 +1,5 @@
 {
-  "originHash" : "97264e56f0bc0b058ebddff4c93a989a76d6e241a7be799a5a3acafd377fb0bb",
+  "originHash" : "f13120e97b934e8b3aced44616755ff0b1ea77f95b42e4c22818714ff0c71cbe",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -24,8 +24,17 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SoundBlaster/SpecificationCore.git",
       "state" : {
-        "revision" : "9b5fc40c16677e868856d0b24b70019cd5ea4687",
-        "version" : "2.1.0"
+        "revision" : "81531437411bc68b5e31288fc584f0d0f27f1e9f",
+        "version" : "2.3.0"
+      }
+    },
+    {
+      "identity" : "specificationtrace",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SoundBlaster/SpecificationTrace.git",
+      "state" : {
+        "revision" : "075c30aabfea9348351aa1ea271339303d34e45b",
+        "version" : "0.1.0"
       }
     },
     {
