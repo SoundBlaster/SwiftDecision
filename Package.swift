@@ -23,8 +23,12 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/SoundBlaster/SpecificationCore.git",
-            from: "2.1.0",
+            revision: "e8f72c2133a1d87a8dadfaafe21e2db72230dd89",
             traits: ["Tracing"]
+        ),
+        .package(
+            url: "https://github.com/SoundBlaster/SpecificationTrace.git",
+            revision: "f2bdbeeb4c16b84a9ec603efe63c3495cdf0570d"
         ),
         .package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.31.6"),
         .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.3.4"),
@@ -34,6 +38,7 @@ let package = Package(
             name: "SwiftDecision",
             dependencies: [
                 .product(name: "SpecificationCore", package: "SpecificationCore"),
+                .product(name: "SpecificationTrace", package: "SpecificationTrace"),
                 .product(name: "MLX", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS], traits: ["MLX"])),
                 .product(name: "MLXNN", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS], traits: ["MLX"])),
                 .product(name: "Tokenizers", package: "swift-transformers", condition: .when(platforms: [.iOS, .macOS], traits: ["MLX"])),
@@ -65,6 +70,7 @@ let package = Package(
             dependencies: [
                 "SwiftDecision",
                 .product(name: "SpecificationCore", package: "SpecificationCore"),
+                .product(name: "SpecificationTrace", package: "SpecificationTrace"),
             ],
             swiftSettings: [
                 .define("SWIFTDECISION_MLX", .when(platforms: [.iOS, .macOS], traits: ["MLX"])),

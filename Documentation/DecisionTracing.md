@@ -29,7 +29,35 @@ for record in result.orderedTrace.records {
 }
 ```
 
-Records are ordered by their start or point position. A SpecificationCore event is a span: use its completion position and outcome when displaying how long a rule ran and how it finished. A lifecycle event is a checkpoint, not a Boolean validation result. The sequence is meaningful only inside this invocation; independent calls have independent timelines.
+Records are ordered by their start or point position. A SpecificationCore event is a span: use its completion position and outcome when displaying how long a rule ran and how it finished. A lifecycle event is a checkpoint, not a Boolean validation result. Positions order records on one timeline. Calls with their own local recorders start independent timelines. Invocations in the same shared session use one clock and retain distinct identities.
+
+## Carry a choice across suspension
+
+Add the SpecificationTrace product to the calling target. Allocate one invocation for each call, including retries with identical inputs. Keep the expected invocation separately from the result carried to the consumer.
+
+```swift
+import SpecificationTrace
+import SwiftDecision
+
+let session = TraceSession(capacity: 256)
+let producer = session.invocation()
+let result = try await engine.choice(
+    instructions: "Choose a team.", context: message, options: options,
+    tracing: producer
+)
+await Task.yield()
+if let team = result.value {
+    apply(team)
+    result.origin.fold(
+        recorded: { reference in inspect(reference.identity, expected: producer) },
+        lost: { reason in reportLoss(reason) }
+    )
+}
+```
+
+The engine uses the completion returned with the acceptance policy's Boolean. The resolution point links to that exact rule through `after`. In the invocation snapshot, check the rule's completed status, `SpecificationRuleStage`, and `DecisionResolutionStage.acceptancePolicySite`. Read the point's category as `DecisionResolution`. Both an accepted prediction and a fallback can yield the same label. Each gets a separate reference. An abstention also records a resolution and has no value to deliver.
+
+The shared records contain stage identities, positions, links and numeric categories. Keep prompt data, model identifiers, labels, rule names and reason strings in their original context. A lost origin leaves the typed outcome usable. The original overloads keep their local traces and report `.lost(.disabled)` for the shared origin. The caller can inspect the reached prefix after a throw and close the session after all consumers finish.
 
 ## Inspect thrown calls
 
