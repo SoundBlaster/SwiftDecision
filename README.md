@@ -33,7 +33,7 @@ In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/SoundBlaster/SwiftDecision.git", from: "0.7.0")
+    .package(url: "https://github.com/SoundBlaster/SwiftDecision.git", from: "0.10.0")
 ],
 ```
 
@@ -162,7 +162,7 @@ Enable the trait in the consuming package:
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SwiftDecision.git",
-    from: "0.7.0",
+    from: "0.10.0",
     traits: ["MLX"]
 )
 ```
@@ -245,7 +245,9 @@ for record in result.orderedTrace.records {
 }
 ```
 
-Timeline sequence numbers order events only within one decision invocation. Render lifecycle checkpoints distinctly from evaluated rules: a checkpoint records that the pipeline reached a stage, while a SpecificationCore span records a rule's outcome. Both trace streams omit request and prediction contents. See [Decision tracing](Documentation/DecisionTracing.md) for merged order, spans, thrown calls, and cancellation.
+Sequence numbers order events on one timeline. A lifecycle checkpoint marks a stage in the pipeline, while a SpecificationCore span records a rule's outcome. Both trace streams omit request and prediction contents.
+
+To follow a choice across an `await`, pass a fresh [SpecificationTrace](https://github.com/SoundBlaster/SpecificationTrace) invocation to `choice(..., tracing:)`. The result carries the resolution in `origin` and the acceptance policy evaluation in `governingRule`. See [Decision tracing](Documentation/DecisionTracing.md#carry-a-choice-across-suspension) for setup and how to check the link between them.
 
 Disable event collection when a call site does not need traces:
 
@@ -288,7 +290,7 @@ CI builds and tests on Swift 6.3.3 and Swift 6.4. The MLX CI lane compiles and t
 
 ## Platform compatibility
 
-SwiftDecision 0.3.x supports iOS 13 and 14. SwiftDecision 0.4.0 raised the minimum deployment target to iOS 15; 0.5.0 retains that minimum and adds the unified decision trace timeline. Apps that need iOS 13 or 14 should constrain SwiftPM to the 0.3 series with `.upToNextMinor(from: "0.3.0")`. Foundation Models / Apple Intelligence adapters, built-in batch scheduling, and agent tool orchestration are not included in 0.5.0.
+SwiftDecision 0.10.0 requires iOS 15 or later, the same minimum as 0.4.0. Apps that need iOS 13 or 14 should constrain SwiftPM to the 0.3 series with `.upToNextMinor(from: "0.3.0")`.
 
 ## License
 

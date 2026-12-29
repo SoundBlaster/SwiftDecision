@@ -105,4 +105,4 @@ The Oracle history screen in SwiftDecision-Examples is a useful integration test
 
 ## Implementation note
 
-The implementation exposes `DecisionResult.orderedTrace`, `DecisionTraceSnapshot.records`, and the optional `DecisionEngine.decisionTraceHandler`. SwiftDecision depends on SpecificationCore 2.1.0, which provides the public operation-scoped timeline API used to merge lifecycle checkpoints with Core spans.
+The implementation exposes `DecisionResult.orderedTrace`, `DecisionTraceSnapshot.records`, and the optional `DecisionEngine.decisionTraceHandler`. SpecificationCore 2.1.0 introduced the operation-scoped timeline API. SwiftDecision now requires SpecificationCore 2.3.0 or later in the 2.x series with the `Tracing` trait and shares SpecificationTrace 0.1.0 with Core.

@@ -33,7 +33,17 @@ Records are ordered by their start or point position. A SpecificationCore event 
 
 ## Carry a choice across suspension
 
-Add the SpecificationTrace product to the calling target. Allocate one invocation for each call, including retries with identical inputs. Keep the expected invocation separately from the result carried to the consumer.
+SwiftDecision 0.10.0 enables the `Tracing` trait of SpecificationCore 2.3.0 and shares SpecificationTrace 0.1.0 with Core. To create invocations in your app, declare the package directly and add its product to the calling target.
+
+```swift
+// Package dependencies
+.package(url: "https://github.com/SoundBlaster/SpecificationTrace.git", exact: "0.1.0")
+
+// Target dependencies
+.product(name: "SpecificationTrace", package: "SpecificationTrace")
+```
+
+Allocate one invocation for each call, including retries with identical inputs. Keep the expected invocation separately from the result carried to the consumer.
 
 ```swift
 import SpecificationTrace

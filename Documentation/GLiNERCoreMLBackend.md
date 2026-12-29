@@ -72,7 +72,7 @@ To use the experimental adapter from another package, opt in to the `GLiNER` tra
 ```swift
 .package(
     url: "https://github.com/SoundBlaster/SwiftDecision.git",
-    from: "0.9.0",
+    from: "0.10.0",
     traits: ["GLiNER"]
 )
 // Target dependencies:

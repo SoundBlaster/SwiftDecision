@@ -1,5 +1,5 @@
 {
-  "originHash" : "255245f92426be79d4fc31739f619841709c75420f3be00e04851908794c0f42",
+  "originHash" : "f13120e97b934e8b3aced44616755ff0b1ea77f95b42e4c22818714ff0c71cbe",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -24,7 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SoundBlaster/SpecificationCore.git",
       "state" : {
-        "revision" : "2d02183a7dbd437acf92085f0997bb678c80a12a"
+        "revision" : "81531437411bc68b5e31288fc584f0d0f27f1e9f",
+        "version" : "2.3.0"
       }
     },
     {

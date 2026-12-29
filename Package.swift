@@ -23,7 +23,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/SoundBlaster/SpecificationCore.git",
-            revision: "2d02183a7dbd437acf92085f0997bb678c80a12a",
+            from: "2.3.0",
             traits: ["Tracing"]
         ),
         .package(
