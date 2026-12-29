@@ -42,6 +42,12 @@ struct DecisionOriginTests {
         )
         await Task.yield()
         #expect(result.value == (resolution == .abstained ? nil : "deny"))
+        switch (resolution, result.outcome) {
+        case (.accepted, .accepted("deny")), (.fallback, .fallback("deny", _)), (.abstained, .abstained):
+            break
+        default:
+            Issue.record("Expected \(resolution) but received \(result.outcome)")
+        }
         guard case let .recorded(reference) = result.origin else {
             Issue.record("Expected a recorded resolution")
             return
@@ -89,9 +95,19 @@ struct DecisionOriginTests {
         #expect(!first.owns(y.identity))
         #expect(second.owns(y.identity))
         #expect(!second.owns(x.identity))
-        for view in [first.snapshot(), second.snapshot()] {
-            let point = try #require(view.records.first { $0.identity.is(DecisionResolutionStage.self) })
-            #expect(view.records.contains { $0.identity == point.after })
+        for (invocation, result, origin) in [(first, a, x), (second, b, y)] {
+            guard case let .recorded(rule) = result.governingRule else {
+                Issue.record("Expected a governing rule for each choice")
+                return
+            }
+            #expect(invocation.owns(rule.identity))
+            let records = invocation.snapshot().records
+            let point = try #require(records.first { $0.identity == origin.identity })
+            #expect(point.kind == .point)
+            #expect(point.after == rule.identity)
+            let evaluation = try #require(records.first { $0.identity == rule.identity })
+            #expect(evaluation.kind == .completed)
+            #expect(evaluation.site == DecisionResolutionStage.acceptancePolicySite)
         }
     }
 

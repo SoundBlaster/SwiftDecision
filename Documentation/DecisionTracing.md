@@ -1,6 +1,6 @@
 # Decision tracing
 
-SwiftDecision combines application-level decision checkpoints with SpecificationCore rule evaluations. A decision invocation owns one `SpecificationTraceTimeline`, so both event sources can be read in their actual order without comparing wall-clock timestamps.
+SwiftDecision uses a `SpecificationTraceTimeline` to order application-level decision checkpoints and SpecificationCore rule evaluations without comparing wall-clock timestamps. By default, each call uses a local recorder with its own timeline. When you pass invocations from the same `TraceSession` to multiple calls, they share the session's timeline and keep distinct identities.
 
 ## Read a returned decision
 
@@ -29,7 +29,7 @@ for record in result.orderedTrace.records {
 }
 ```
 
-Records are ordered by their start or point position. A SpecificationCore event is a span: use its completion position and outcome when displaying how long a rule ran and how it finished. A lifecycle event is a checkpoint, not a Boolean validation result. Positions order records on one timeline. Calls with their own local recorders start independent timelines. Invocations in the same shared session use one clock and retain distinct identities.
+Records are ordered by their start or point position. A SpecificationCore event is a span: use its completion position and outcome when displaying how long a rule ran and how it finished. A lifecycle event is a checkpoint, not a Boolean validation result. Compare positions only within the same timeline.
 
 ## Carry a choice across suspension
 
