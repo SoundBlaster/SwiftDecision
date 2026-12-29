@@ -304,6 +304,10 @@ public struct DecisionResult<Value: Sendable>: Sendable {
     /// Accepted, abstained, or fallback result.
     public let outcome: DecisionOutcome<Value>
 
+    /// Completion returned alongside the acceptance policy result used to resolve this decision.
+    /// A later resolution write can fail even when this evaluation was recorded.
+    public let governingRule: TraceWrite<TraceReference<SpecificationRuleStage>>
+
     /// The resolution recorded in the supplied invocation, or the reason it was unavailable.
     /// An abstention has a terminal checkpoint and carries no selected value.
     public let origin: TraceWrite<TraceReference<DecisionResolutionStage>>
@@ -691,6 +695,7 @@ public struct DecisionEngine: Sendable {
             }
             return DecisionResult(
                 outcome: outcome,
+                governingRule: evaluated.governingRule,
                 origin: evaluated.origin,
                 confidence: evaluated.confidence,
                 probabilities: evaluated.probabilities,
@@ -907,6 +912,7 @@ public struct DecisionEngine: Sendable {
         let origin = traceSession?.resolve(outcome, after: policyReference) ?? .lost(.disabled)
         return DecisionResult(
             outcome: outcome,
+            governingRule: policyReference,
             origin: origin,
             confidence: confidence,
             probabilities: prediction.probabilities,
@@ -921,6 +927,7 @@ public struct DecisionEngine: Sendable {
     ) -> DecisionResult<Value> {
         DecisionResult(
             outcome: mapOutcome(result.outcome, transform: transform),
+            governingRule: result.governingRule,
             origin: result.origin,
             confidence: result.confidence,
             probabilities: result.probabilities,

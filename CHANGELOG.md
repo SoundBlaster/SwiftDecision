@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Pass a SpecificationTrace invocation to `choice(..., tracing:)` to carry both the resolution (`origin`) and policy completion (`governingRule`) with the typed result. Each acceptance, fallback or abstention links to the completed acceptance policy evaluation that governed it.
+
 ## 0.9.0 - 2026-10-27
 
 ### Added

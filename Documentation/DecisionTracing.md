@@ -55,9 +55,22 @@ if let team = result.value {
 }
 ```
 
-The engine uses the completion returned with the acceptance policy's Boolean. The resolution point links to that exact rule through `after`. In the invocation snapshot, check the rule's completed status, `SpecificationRuleStage`, and `DecisionResolutionStage.acceptancePolicySite`. Read the point's category as `DecisionResolution`. Both an accepted prediction and a fallback can yield the same label. Each gets a separate reference. An abstention also records a resolution and has no value to deliver.
+The engine retains the completion returned with the acceptance policy's Boolean in `result.governingRule`. Check the resolution's `after` link against this independently carried reference. A second invocation of the same rule at the same site can produce the same Boolean and a distinct completion.
 
-The shared records contain stage identities, positions, links and numeric categories. Keep prompt data, model identifiers, labels, rule names and reason strings in their original context. A lost origin leaves the typed outcome usable. The original overloads keep their local traces and report `.lost(.disabled)` for the shared origin. The caller can inspect the reached prefix after a throw and close the session after all consumers finish.
+```swift
+if case let .recorded(rule) = result.governingRule,
+   case let .recorded(resolution) = result.origin {
+    let records = producer.snapshot().records
+    let point = records.first { $0.identity == resolution.identity }
+    let evaluation = records.first { $0.identity == rule.identity }
+    let linked = point?.after == rule.identity && evaluation?.kind == .completed
+    inspectLink(linked)
+}
+```
+
+The policy completion can survive a lost resolution when the session reaches capacity between these writes. In the invocation snapshot, check the rule's completed status, `SpecificationRuleStage`, and `DecisionResolutionStage.acceptancePolicySite`. Read the point's category as `DecisionResolution`. Both an accepted prediction and a fallback can yield the same label. Each gets a separate reference. An abstention also records a resolution and has no value to deliver.
+
+The shared records contain stage identities, positions, links and numeric categories. Keep prompt data, model identifiers, labels, rule names and reason strings in their original context. A lost origin leaves the typed outcome usable. When you omit `tracing:` or supply an invocation from `TraceSession.disabled()`, the shared origin reports `.lost(.disabled)`. With the default engine configuration, local lifecycle events, specification events and callbacks still run. Set the engine's `traceMode` to `.disabled` to suppress both local recording and shared writes. The caller can inspect the reached prefix after a throw and close the session after all consumers finish.
 
 ## Inspect thrown calls
 

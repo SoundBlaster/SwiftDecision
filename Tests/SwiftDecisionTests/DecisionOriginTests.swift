@@ -51,7 +51,12 @@ struct DecisionOriginTests {
         #expect(point.kind == .point)
         #expect(point.category == resolution.rawValue)
         #expect(point.start == result.trace.first { $0.stage == .resolved }?.position)
-        let rule = try #require(records.first { $0.identity == point.after })
+        guard case let .recorded(completion) = result.governingRule else {
+            Issue.record("Expected the governing evaluation alongside the mapped result")
+            return
+        }
+        #expect(point.after == completion.identity)
+        let rule = try #require(records.first { $0.identity == completion.identity })
         #expect(rule.identity.is(SpecificationRuleStage.self))
         #expect(rule.site == DecisionResolutionStage.acceptancePolicySite)
         #expect(rule.kind == .completed)
@@ -100,6 +105,7 @@ struct DecisionOriginTests {
                 Issue.record("Expected a fallback")
                 return
             }
+            #expect(result.governingRule == .lost(loss))
             #expect(result.origin == .lost(loss))
             #expect(result.trace.last?.detail == "fallback")
             #expect(session.snapshot().records.isEmpty)
@@ -109,9 +115,28 @@ struct DecisionOriginTests {
         let session = TraceSession()
         let off = try await run(engine(0.49, mode: .disabled), in: session.invocation())
         #expect(off.value == "deny")
+        #expect(off.governingRule == .lost(.disabled))
         #expect(off.origin == .lost(.disabled))
         #expect(off.orderedTrace.records.isEmpty)
         #expect(session.snapshot().records.isEmpty)
+    }
+
+    @Test func resolutionLossPreservesTheCompletedPolicy() async throws {
+        let shared = engine(0.49)
+        let baseline = TraceSession().invocation()
+        _ = try await run(shared, in: baseline)
+        let capacity = baseline.snapshot().records.count - 1
+        let invocation = TraceSession(capacity: capacity).invocation()
+        let result = try await run(shared, in: invocation)
+        #expect(result.value == "deny")
+        #expect(result.origin == .lost(.capacity))
+        guard case let .recorded(completion) = result.governingRule else {
+            Issue.record("Loss at resolution must retain the completed evaluation")
+            return
+        }
+        let snapshot = invocation.snapshot()
+        #expect(snapshot.records.contains { $0.identity == completion.identity && $0.kind == .completed })
+        #expect(snapshot.lossCount == 1)
     }
 
     @Test func failureRetainsOnlyReachedRules() async throws {

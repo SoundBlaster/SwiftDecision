@@ -23,12 +23,12 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/SoundBlaster/SpecificationCore.git",
-            revision: "e8f72c2133a1d87a8dadfaafe21e2db72230dd89",
+            revision: "2d02183a7dbd437acf92085f0997bb678c80a12a",
             traits: ["Tracing"]
         ),
         .package(
             url: "https://github.com/SoundBlaster/SpecificationTrace.git",
-            revision: "f2bdbeeb4c16b84a9ec603efe63c3495cdf0570d"
+            exact: "0.1.0"
         ),
         .package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.31.6"),
         .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.3.4"),
